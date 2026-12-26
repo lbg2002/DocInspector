@@ -187,7 +187,9 @@
   latestVersion: string;
   notes: string;
   releaseUrl: string;
+  digest: string;
  }
+ let updateDialog: HTMLDialogElement;
  let updateInfo: UpdateInfo | null = $state(null);
  let updateBusy = $state(false);
  let installingUpdate = $state(false);
@@ -202,6 +204,7 @@
   updateInfo = null;
   try {
    updateInfo = await invoke<UpdateInfo>('check_for_update');
+   if (updateInfo.available) updateDialog.showModal();
   } catch (error) {
    updateError = '检查更新失败：' + String(error);
   } finally {
@@ -215,7 +218,10 @@
   updateProgress = 0;
   updateError = '';
   try {
-   const result = await invoke<string>('install_update');
+   const result = await invoke<string>('install_update', {
+    expectedVersion: updateInfo.latestVersion, expectedDigest: updateInfo.digest
+   });
+   updateDialog.close();
    showNotice(result);
    updateInfo = null;
   } catch (error) {
@@ -1086,6 +1092,27 @@
 <svelte:head><title>DocInspector</title></svelte:head>
 
 <div class="shell" data-theme={theme}>
+ <dialog class="update-detail" bind:this={updateDialog} aria-labelledby="update-title"
+  oncancel={event => { if (installingUpdate) event.preventDefault(); }}
+  onclose={() => { updateInfo = null; }}>
+  {#if updateInfo?.available}
+   <h2 id="update-title">软件更新</h2>
+   <strong>DocInspector v{updateInfo.latestVersion}</strong>
+   <p class="row-sub">当前版本 v{updateInfo.currentVersion}</p>
+   <p class="update-notes">{updateInfo.notes.trim() || '此版本未提供更新说明。'}</p>
+   <p class="row-sub">{busy ? '请等待当前任务完成。' : '请先保存工作。安装时可能需要系统授权。'}</p>
+   {#if updateError}<p class="update-error" role="alert">{updateError}</p>{/if}
+   {#if installingUpdate}
+    <progress max="100" value={updateProgress} aria-label="更新下载进度"></progress>
+    <p role="status">{updateProgress < 100 ? `正在下载 ${updateProgress}%` : '正在校验并安装…'}</p>
+   {:else}
+    <div class="update-actions">
+     <button class="outline" onclick={() => updateDialog.close()}>稍后</button>
+     <button class="primary" onclick={installAvailableUpdate} disabled={busy}>立即更新</button>
+    </div>
+   {/if}
+  {/if}
+ </dialog>
  {#if draggingFiles}
   <div class="drop-overlay" role="presentation">
    <div class="drop-box">
@@ -2281,24 +2308,7 @@
       <p class="row-sub" role="status">Android 预览版暂不支持应用内更新，请通过 GitHub Actions 获取新 APK。</p>
      {:else if updateError}
       <p class="update-error" role="alert">{updateError}</p>
-     {:else if updateInfo?.available}
-      <div class="update-detail" role="status">
-       <strong>发现新版本 v{updateInfo.latestVersion}</strong>
-       <p class="row-sub">当前 v{updateInfo.currentVersion} · 发布说明与安装包来自官方 GitHub Releases</p>
-       {#if updateInfo.notes}
-        <details><summary>查看更新说明</summary><p class="update-notes">{updateInfo.notes}</p></details>
-       {/if}
-       <div class="update-actions">
-        <button class="primary" onclick={installAvailableUpdate} disabled={installingUpdate || busy}>
-         <Download size={15} />
-         {installingUpdate ? `下载并安装中 ${updateProgress}%…` : '下载并安装更新'}
-        </button>
-        <a href={updateInfo.releaseUrl} target="_blank" rel="noopener noreferrer">查看发布页面 <ExternalLink size={13} /></a>
-       </div>
-       {#if installingUpdate}<progress max="100" value={updateProgress} aria-label="更新下载进度"></progress>{/if}
-       <p class="row-sub">安装时可能需要系统授权。开始安装前请保存当前工作；不会上传扫描文件。</p>
-      </div>
-     {:else if updateInfo}
+     {:else if updateInfo && !updateInfo.available}
       <p class="row-sub" role="status">已是最新版本（v{updateInfo.currentVersion}）。</p>
      {/if}
     </section>

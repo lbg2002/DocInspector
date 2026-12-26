@@ -2390,37 +2390,30 @@ textarea {
 
 /* Update section in Settings/About */
 .update-detail {
-  padding: 12px 0 0;
+  width: min(430px, 90vw);
+  margin: auto;
+  padding: 24px;
+  border-radius: 22px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-float);
 }
-.update-detail > strong {
-  font-size: 14px;
+.update-detail::backdrop {
+  background: rgb(0 0 0 / 35%);
+  backdrop-filter: blur(6px);
 }
-.update-detail details {
-  margin: 12px 0;
-  font-size: 12px;
-  color: var(--text-secondary);
-}
+.update-detail h2 { margin: 0 0 16px; }
+.update-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 .update-notes {
+  padding: 14px;
+  background: var(--bg-elevated);
+  border-radius: 12px;
   white-space: pre-wrap;
-  max-height: 180px;
+  max-height: 35vh;
   overflow-y: auto;
   overflow-wrap: anywhere;
-  margin: 8px 0;
   line-height: 1.6;
-}
-.update-actions {
-  display: flex;
-  gap: 12px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin: 12px 0 8px;
-}
-.update-actions a {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  color: var(--text-secondary);
 }
 .update-detail progress {
   display: block;

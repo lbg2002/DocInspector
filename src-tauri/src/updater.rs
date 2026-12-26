@@ -9,6 +9,7 @@ pub struct UpdateInfo {
     pub available: bool,
     pub current_version: String,
     pub latest_version: String,
+    pub digest: String,
     pub notes: String,
     pub release_url: String,
 }
@@ -34,8 +35,8 @@ pub async fn check_for_update() -> Result<UpdateInfo, String> {
 
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 #[tauri::command]
-pub async fn install_update(app: tauri::AppHandle) -> Result<String, String> {
-    desktop::install_update(&app).await
+pub async fn install_update(app: tauri::AppHandle, expected_version: String, expected_digest: String) -> Result<String, String> {
+    desktop::install_update(&app, &expected_version, &expected_digest).await
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows")))]
@@ -168,7 +169,7 @@ mod desktop {
         let expected_digest = digest_hex(asset.digest.as_deref())?;
         Ok(Some(SelectedUpdate {
             version: version.to_string(),
-            notes: release.body.unwrap_or_default().chars().take(2500).collect(),
+            notes: release.body.unwrap_or_default(),
             release_url: format!(
                 "https://github.com/lbg2002/DocInspector/releases/tag/{}",
                 release.tag_name
@@ -212,6 +213,7 @@ mod desktop {
                 available: true,
                 current_version: current,
                 latest_version: update.version,
+                digest: update.expected_digest,
                 notes: update.notes,
                 release_url: update.release_url,
             },
@@ -219,6 +221,7 @@ mod desktop {
                 available: false,
                 current_version: current.clone(),
                 latest_version: current,
+                digest: String::new(),
                 notes: String::new(),
                 release_url: "https://github.com/lbg2002/DocInspector/releases/latest".into(),
             },
@@ -330,23 +333,27 @@ mod desktop {
                 saved_path.display()
             ));
         }
-        Ok("新版本已安装，正在准备重启".into())
+        Ok("更新已安装，重新打开应用即可使用新版本".into())
     }
 
     #[cfg(target_os = "windows")]
     async fn launch_installer(path: PathBuf) -> Result<String, String> {
         std::process::Command::new(&path)
+            .arg("/P") // Tauri NSIS passive mode retains progress and UAC.
             .spawn()
             .map_err(|e| format!("无法启动 Windows 安装程序（{}）：{e}", path.display()))?;
-        Ok("已启动安装程序，请按向导完成更新".into())
+        Ok("正在安装更新".into())
     }
 
-    pub(super) async fn install_update(app: &tauri::AppHandle) -> Result<String, String> {
+    pub(super) async fn install_update(app: &tauri::AppHandle, expected_version: &str, expected_digest: &str) -> Result<String, String> {
         let client = client()?;
         // Re-fetch the release; never trust a URL, version or filesystem path supplied by JS.
         let update = latest(app, &client)
             .await?
             .ok_or("当前已是最新版本，无需安装")?;
+        if update.version != expected_version || update.expected_digest != expected_digest {
+            return Err("发行版已变化，请重新检查更新".into());
+        }
         let path = download(app, &client, &update).await?;
         let result = launch_installer(path).await?;
         #[cfg(target_os = "windows")]
