@@ -69,11 +69,18 @@ jobs:
       - name: Publish installers and checksums
         shell: bash
         env:
+          BEFORE_SHA: ${{ github.event.before }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           TAG="v$(jq -r .version src-tauri/tauri.conf.json)"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # A normal main push builds both installers but does not republish an unchanged version.
+            previous=$(gh api "repos/$GITHUB_REPOSITORY/contents/src-tauri/tauri.conf.json?ref=$BEFORE_SHA" --jq .content | base64 -d | jq -r .version)
+            if [[ "v$previous" == "$TAG" ]]; then
+              echo "$TAG is unchanged. Keeping the existing release and build artifacts."
+              exit 0
+            fi
             echo "::error::Release $TAG already exists. Bump the app version before publishing."
             exit 1
           fi
